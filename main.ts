@@ -17,13 +17,19 @@ const here = new URL(".", import.meta.url);
 const source = new URL("entry.png", here);
 const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
 
-// Refuse to ship a picture the gate would turn away: wrong type or too big.
+// Refuse to ship a picture the gate would turn away: wrong type, too many
+// bytes, or past the 1024x1024 pixel cap (read from the PNG's IHDR chunk).
 const bytes = readFileSync(source);
 if (bytes.length === 0 || bytes.length > MAX_BYTES) {
   throw new Error(`entry.png is ${bytes.length} bytes; the gate allows 1..${MAX_BYTES}`);
 }
 if (!PNG_MAGIC.every((b, i) => bytes[i] === b)) {
   throw new Error("entry.png does not start with the PNG signature");
+}
+const width = bytes.readUInt32BE(16);
+const height = bytes.readUInt32BE(20);
+if (width < 1 || width > 1024 || height < 1 || height > 1024) {
+  throw new Error(`entry.png is ${width}x${height} pixels; the gate allows at most 1024x1024`);
 }
 if (statSync(source).size !== bytes.length) {
   throw new Error("entry.png changed size while being read");
